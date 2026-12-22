@@ -31,7 +31,8 @@ def check_release(commit, version):
     if not re.search(r'^#define\s+NAMUMARK_LIB_VERSION\s+"' + re.escape(version) + '"',
                      header, re.M):
         raise ValueError("Release and C source versions differ")
-    if git("show", f"{commit}:LICENSE") != (ROOT / "LICENSE").read_text().strip():
+    # Upstream ships the three notices together. Track its reviewed Git blob.
+    if git("rev-parse", f"{commit}:LICENSE") != "3e0631398c6b0ba513bb3f017d4b765ef4199218":
         raise ValueError("Review upstream license change manually")
 
 
