@@ -80,3 +80,9 @@ python3 bindings/python/test_render.py
 npm test --prefix bindings/node
 cargo test --locked --manifest-path bindings/rust/Cargo.toml
 ```
+
+## Registries 
+
+- PyPI: https://pypi.org/project/namumark/
+- npm: https://www.npmjs.com/package/namumark-ffi
+- crates.io: https://crates.io/crates/namumark-sys
