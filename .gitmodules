@@ -1,0 +1,3 @@
+[submodule "vendor/namumark"]
+	path = vendor/namumark
+	url = https://github.com/ShapeLayer/namumark.git

@@ -1,0 +1,15 @@
+[package]
+name = "namumark-sys"
+version = "0.1.1"
+edition = "2021"
+include = ["src/**", "native/**", "build.rs", "LICENSE", "README.md"]
+license = "MIT"
+repository = "https://github.com/ShapeLayer/namumark-bindings"
+description = "Safe Rust bindings for the NamuMark C parser"
+
+[lib]
+name = "namumark"
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1"

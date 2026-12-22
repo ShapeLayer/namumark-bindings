@@ -1,0 +1,11 @@
+bindings/*/native/
+bindings/*/LICENSE
+build/
+dist/
+target/
+node_modules/
+*.tgz
+*.egg-info/
+__pycache__/
+*.so
+bindings/node/prebuilds/

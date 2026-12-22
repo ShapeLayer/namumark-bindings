@@ -1,0 +1,153 @@
+name: Build and publish bindings
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency: release-${{ github.ref }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: python3 tools/prepare.py --tag "$TAG"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      - run: cargo test --locked --manifest-path bindings/rust/Cargo.toml
+      - run: python3 tools/cargo_release.py
+      - run: |
+          python3 -m pip install build
+          python3 -m build --sdist --outdir dist bindings/python
+          python3 -m pip install dist/*.tar.gz
+          python3 bindings/python/test_render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+  native:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python tools/prepare.py
+      - working-directory: bindings/node
+        run: |
+          npm ci --ignore-scripts
+          npm run install
+          node stage.js
+          npm test
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.os }}
+          path: bindings/node/prebuilds/
+          if-no-files-found: error
+      - uses: pypa/cibuildwheel@v4.4.0
+        with:
+          package-dir: bindings/python
+        env:
+          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-*"
+          CIBW_SKIP: "*-musllinux* *-win32 *-manylinux_i686"
+          CIBW_ARCHS: native
+          CIBW_TEST_COMMAND: >-
+            python -c "import namumark as n, json; assert '<h2>test</h2>' in n.render_html('== test =='); assert json.loads(n.render_ast_json('text'))['type'] == 'document'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-${{ matrix.os }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+  pack:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python3 tools/prepare.py
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: node-*
+          merge-multiple: true
+          path: bindings/node/prebuilds
+      - working-directory: bindings/node
+        run: |
+          for target in linux-gnu-x64 darwin-arm64 win32-x64; do
+            test -s "prebuilds/$target/namumark.node"
+          done
+          npm pack
+          npm install --prefix "$RUNNER_TEMP/app" --ignore-scripts "$PWD"/*.tgz
+          sed "s/require('.')/require('namumark-ffi')/" test.js > "$RUNNER_TEMP/app/test.js"
+          node "$RUNNER_TEMP/app/test.js"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: bindings/node/*.tgz
+          if-no-files-found: error
+  pypi:
+    needs: pack
+    if: github.event_name == 'release' && !github.event.release.prerelease && vars.PUBLISH_PYPI == 'true'
+    environment: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+  npm:
+    needs: pack
+    if: github.event_name == 'release' && !github.event.release.prerelease && vars.PUBLISH_NPM == 'true'
+    environment: npm
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+      - run: npm publish ./*.tgz --access public --provenance
+  crates:
+    needs: pack
+    if: github.event_name == 'release' && !github.event.release.prerelease && vars.PUBLISH_CRATES == 'true'
+    environment: crates
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - id: auth
+        uses: rust-lang/crates-io-auth-action@v1.0.6
+      - run: python3 tools/cargo_release.py --publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

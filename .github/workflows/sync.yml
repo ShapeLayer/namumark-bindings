@@ -1,0 +1,40 @@
+name: Check upstream release
+on:
+  schedule:
+    - cron: '25 0 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency: upstream-sync
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/ShapeLayer/namumark/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$tag" != "$(jq -r .version bindings/node/package.json)" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.upstream.outputs.tag
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="upstream/$TAG"
+          if [[ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[0].number // empty')" ]]; then exit 0; fi
+          git switch -c "$branch"
+          python3 tools/prepare.py --sync --tag "$TAG"
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add vendor/namumark bindings
+          git commit -m "Update namumark to $TAG"
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "Update namumark to $TAG" --body "Review https://github.com/ShapeLayer/namumark/releases/tag/$TAG and run the manual build before merging."

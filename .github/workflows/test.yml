@@ -1,0 +1,27 @@
+name: Test bindings
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python tools/prepare.py
+      - run: python -m pip install ./bindings/python
+      - run: python bindings/python/test_render.py
+      - run: npm ci && npm test && npm pack
+        working-directory: bindings/node
+      - run: cargo test --locked && python3 ../../tools/cargo_release.py
+        working-directory: bindings/rust
