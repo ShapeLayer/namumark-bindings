@@ -1,27 +1,73 @@
 # namumark-bindings
 
-[namumark](https://github.com/ShapeLayer/namumark)의 다른 언어 바인딩 패키지
+[한국어](README-ko.md)
+
+Node.js, Python, and Rust bindings for [namumark](https://github.com/ShapeLayer/namumark). Use them to render NamuMark text as HTML or export its syntax tree as JSON.
 
 ## Getting Started
 
-### 빌드
+### Node.js
 
-원본 C 코드는 `vendor/namumark` 서브모듈에 고정합니다. 처음 복제할 때 `git clone --recurse-submodules`를 사용하거나 아래 명령으로 초기화하세요. 패키지에는 C 소스와 라이선스가 포함되므로 패키지 사용자는 Git이 필요 없습니다.
+```sh
+npm install namumark-ffi
+```
 
-C11 컴파일러와 Python 3.9 이상을 준비하고 저장소 루트에서 `tools/prepare.py`를 실행하세요.
+```js
+const { renderHtml, renderAstJson } = require("namumark-ffi");
+
+const source = "== Title ==\nDescription";
+console.log(renderHtml(source));
+const tree = JSON.parse(renderAstJson(source));
+console.log(tree.type); // document
+```
+
+### Python
+
+```sh
+pip install namumark
+```
+
+```py
+import json
+import namumark
+
+source = "== Title ==\nDescription"
+print(namumark.render_html(source))
+tree = json.loads(namumark.render_ast_json(source))
+print(tree["type"])  # document
+```
+
+### Rust
+
+```sh
+cargo add namumark-sys
+```
+
+```rust
+fn main() -> Result<(), namumark::NamumarkError> {
+    let source = "== Title ==\nDescription";
+    println!("{}", namumark::render_html(source)?);
+    println!("{}", namumark::render_ast_json(source)?);
+    Ok(())
+}
+```
+
+## Build from source
+
+You need a C11 compiler and Python 3.9 or later. From the repository root, initialize the submodule and prepare the C sources for each package.
 
 ```sh
 git submodule update --init vendor/namumark
 python3 tools/prepare.py
 ```
 
-| 패키지 | 설치 명령 |
+| Package | Local installation |
 | --- | --- |
 | [Python](bindings/python/README.md) | `python3 -m pip install ./bindings/python` |
-| [Node.js 및 TypeScript](bindings/node/README.md) | `cd bindings/node && npm ci && npm pack` 하여 생성된 tgz를 npm install로 설치 |
+| [Node.js and TypeScript](bindings/node/README.md) | Run `cd bindings/node && npm ci && npm pack`, then install the resulting tarball in your project with `npm install /path/to/package.tgz`. |
 | [Rust](bindings/rust/README.md) | `cargo add --path /absolute/path/to/bindings/rust` |
 
-새 릴리스로 업데이트하려면 다음 명령을 사용하세요. 서브모듈 커밋은 자동으로 스테이징됩니다. 패키지 버전 변경도 함께 커밋하세요.
+To update to a new upstream release, pass its tag to the preparation script. The script stages the updated submodule reference. Commit the package version changes alongside it.
 
 ```sh
 python3 tools/prepare.py --sync --tag 0.1.2
